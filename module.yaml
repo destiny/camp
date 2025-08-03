@@ -1,6 +1,6 @@
 product:
   type: app
-  platforms: [jvm, linuxArm64, macosArm64]
+  platforms: [linuxArm64, macosArm64]
 
 dependencies:
   - io.ktor:ktor-client-core:3.2.2
@@ -10,9 +10,10 @@ dependencies:
   - io.ktor:ktor-client-cio:3.2.2
   - io.ktor:ktor-client-logging:3.2.2
   - org.jetbrains.kotlinx:kotlinx-datetime:0.6.1
+  - io.ktor:ktor-server-core:3.2.2
+  - io.ktor:ktor-server-cio:3.2.2
+  - io.ktor:ktor-server-content-negotiation:3.2.2
 
-dependencies@jvm:
-  - org.slf4j:slf4j-simple:2.0.16
 
 test-dependencies:
   - io.ktor:ktor-client-mock:3.2.2
@@ -25,5 +26,3 @@ settings:
     serialization:
       enabled: true
       version: 1.8.1
-  jvm:
-    release: 21

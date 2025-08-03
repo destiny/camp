@@ -1,5 +1,6 @@
-package net.pxies.camp
+package net.pxies.camp.device
 
+import net.pxies.camp.core.*
 import io.ktor.client.*
 import io.ktor.client.engine.*
 import io.ktor.client.engine.cio.*
@@ -264,15 +265,15 @@ enum class BraviaRemoteCode(val data: String) {
     PartnerApp20("AAAAAwAACB8AAAATAw==")
 }
 
-sealed class BraviaRequest(open val host: String, open val psk: String) {
+sealed class BraviaRequest(open val host: String, open val authKey: String) {
     data class Control(
         override val host: String,
-        override val psk: String,
+        override val authKey: String,
         val api: BraviaRestApi
-    ) : BraviaRequest(host, psk)
+    ) : BraviaRequest(host, authKey)
 
-    data class Remote(override val host: String, override val psk: String, val code: BraviaRemoteCode) :
-        BraviaRequest(host, psk)
+    data class Remote(override val host: String, override val authKey: String, val code: BraviaRemoteCode) :
+        BraviaRequest(host, authKey)
 }
 
 class BraviaClient(engine: HttpClientEngine = CIO.create(), private val debug: Boolean = false) {
@@ -323,14 +324,14 @@ class BraviaClient(engine: HttpClientEngine = CIO.create(), private val debug: B
                 url = url,
                 method = "POST",
                 headers = mapOf(
-                    "X-Auth-PSK" to control.psk,
+                    "X-Auth-PSK" to control.authKey,
                     "Content-Type" to "application/json"
                 ),
                 body = requestBody
             )
             
             val response: HttpResponse = client.post(url) {
-                header("X-Auth-PSK", control.psk)
+                header("X-Auth-PSK", control.authKey)
                 contentType(ContentType.Application.Json)
                 setBody(requestBody)
             }
@@ -365,7 +366,7 @@ class BraviaClient(engine: HttpClientEngine = CIO.create(), private val debug: B
                 url = url,
                 method = "POST",
                 headers = mapOf(
-                    "X-Auth-PSK" to command.psk,
+                    "X-Auth-PSK" to command.authKey,
                     "Content-Type" to "text/xml; charset=utf-8",
                     "SOAPACTION" to "\"urn:schemas-sony-com:service:IRCC:1#X_SendIRCC\""
                 ),
@@ -374,7 +375,7 @@ class BraviaClient(engine: HttpClientEngine = CIO.create(), private val debug: B
             
             val response: HttpResponse = client.post(url) {
                 contentType(ContentType.Text.Xml.withCharset(Charsets.UTF_8))
-                header("X-Auth-PSK", command.psk)
+                header("X-Auth-PSK", command.authKey)
                 header("SOAPACTION", "\"urn:schemas-sony-com:service:IRCC:1#X_SendIRCC\"")
                 setBody(soapBody)
             }
@@ -392,5 +393,109 @@ class BraviaClient(engine: HttpClientEngine = CIO.create(), private val debug: B
 
     fun close() {
         client.close()
+    }
+}
+
+class BraviaRemote(private val host: String, private val authKey: String, private val debug: Boolean = false) {
+    private val client = BraviaClient(debug = debug)
+    
+    suspend fun triggerPower(): BraviaResponse {
+        return client.sendRemoteRequest(BraviaRequest.Remote(host, authKey, BraviaRemoteCode.TvPower))
+    }
+    
+    suspend fun volumeUp(): BraviaResponse {
+        return client.sendRemoteRequest(BraviaRequest.Remote(host, authKey, BraviaRemoteCode.VolumeUp))
+    }
+    
+    suspend fun volumeDown(): BraviaResponse {
+        return client.sendRemoteRequest(BraviaRequest.Remote(host, authKey, BraviaRemoteCode.VolumeDown))
+    }
+    
+    suspend fun mute(): BraviaResponse {
+        return client.sendRemoteRequest(BraviaRequest.Remote(host, authKey, BraviaRemoteCode.Mute))
+    }
+    
+    suspend fun up(): BraviaResponse {
+        return client.sendRemoteRequest(BraviaRequest.Remote(host, authKey, BraviaRemoteCode.Up))
+    }
+    
+    suspend fun down(): BraviaResponse {
+        return client.sendRemoteRequest(BraviaRequest.Remote(host, authKey, BraviaRemoteCode.Down))
+    }
+    
+    suspend fun left(): BraviaResponse {
+        return client.sendRemoteRequest(BraviaRequest.Remote(host, authKey, BraviaRemoteCode.Left))
+    }
+    
+    suspend fun right(): BraviaResponse {
+        return client.sendRemoteRequest(BraviaRequest.Remote(host, authKey, BraviaRemoteCode.Right))
+    }
+    
+    suspend fun confirm(): BraviaResponse {
+        return client.sendRemoteRequest(BraviaRequest.Remote(host, authKey, BraviaRemoteCode.Confirm))
+    }
+    
+    fun close() {
+        client.close()
+    }
+}
+
+class BraviaDeviceController(private val debug: Boolean = false) : DeviceController {
+    private var remote: BraviaRemote? = null
+    private var currentHost: String? = null
+    
+    override suspend fun connect(host: String, authKey: String): ControlResult {
+        return try {
+            remote?.close()
+            val newRemote = BraviaRemote(host, authKey, debug)
+            remote = newRemote
+            currentHost = host
+            ControlResult.Success("Connected to device at $host")
+        } catch (e: Exception) {
+            ControlResult.Error("Failed to connect: ${e.message}")
+        }
+    }
+    
+    override suspend fun disconnect(): ControlResult {
+        remote?.close()
+        remote = null
+        currentHost = null
+        return ControlResult.Success("Disconnected from device")
+    }
+    
+    override suspend fun executeCommand(command: DeviceCommand): ControlResult {
+        val currentRemote = remote ?: return ControlResult.Error("Not connected to any device")
+        
+        return try {
+            val response = when (command.command.lowercase()) {
+                "power" -> currentRemote.triggerPower()
+                "volup", "volume_up" -> currentRemote.volumeUp()
+                "voldown", "volume_down" -> currentRemote.volumeDown()
+                "mute" -> currentRemote.mute()
+                "up" -> currentRemote.up()
+                "down" -> currentRemote.down()
+                "left" -> currentRemote.left()
+                "right" -> currentRemote.right()
+                "confirm", "enter" -> currentRemote.confirm()
+                else -> return ControlResult.Error("Unknown command: ${command.command}")
+            }
+            
+            when (response) {
+                is BraviaResponse.Success -> ControlResult.Success("Command '${command.command}' executed successfully")
+                is BraviaResponse.Error -> ControlResult.Error("Command failed: ${response.message}")
+            }
+        } catch (e: Exception) {
+            ControlResult.Error("Failed to execute command: ${e.message}")
+        }
+    }
+    
+    override suspend fun isConnected(): Boolean {
+        return remote != null
+    }
+    
+    override fun close() {
+        remote?.close()
+        remote = null
+        currentHost = null
     }
 }

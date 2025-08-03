@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlin.math.log
 import kotlin.test.*
+import net.pxies.camp.device.*
 
 class BraviaClientTest {
 

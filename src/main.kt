@@ -1,5 +1,5 @@
 import net.pxies.camp.main
 
 fun main(args: Array<String>) {
-    main(args)
+    net.pxies.camp.main(args)
 }
