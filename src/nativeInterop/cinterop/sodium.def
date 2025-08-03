@@ -1,0 +1,16 @@
+headers = sodium.h
+headerFilter = sodium.h sodium/crypto_box.h sodium/crypto_sign.h sodium/crypto_scalarmult_curve25519.h sodium/randombytes.h
+
+linkerOpts.linux = -lsodium
+linkerOpts.macos = -lsodium
+
+# Common libsodium constants we need
+compilerOpts = -DSODIUM_STATIC=1
+
+# Ensure we get the full libsodium API
+staticLibraries = 
+excludedFunctions = 
+strictEnums = false
+
+# Package name for generated bindings
+package = sodium

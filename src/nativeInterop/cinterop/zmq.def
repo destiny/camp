@@ -1,0 +1,16 @@
+headers = zmq.h
+headerFilter = zmq.h
+
+linkerOpts.linux = -lzmq
+linkerOpts.macos = -lzmq
+
+# Common ZeroMQ constants we need
+compilerOpts = -DZMQSocket=ZMQSocket
+
+# Ensure we get the full ZMQ API including CurveZMQ
+staticLibraries = 
+excludedFunctions = 
+strictEnums = false
+
+# Package name for generated bindings
+package = zmq

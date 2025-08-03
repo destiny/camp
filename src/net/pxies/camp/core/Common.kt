@@ -13,13 +13,33 @@ object Colors {
 
 enum class ApplicationMode {
     CLI,
-    DAEMON
+    DAEMON,
+    HUB,
+    GATEWAY
 }
 
 data class ApplicationConfig(
     val mode: ApplicationMode = ApplicationMode.DAEMON,
     val port: Int = 8080,
-    val debug: Boolean = false
+    val debug: Boolean = false,
+    val hubConfig: HubConfig? = null,
+    val gatewayConfig: GatewayConfig? = null
+)
+
+data class HubConfig(
+    val gatewayAddress: String? = null,
+    val nodeId: String? = null,
+    val keyStorePath: String = "./keys",
+    val reconnectInterval: Long = 5000,
+    val heartbeatInterval: Long = 30000
+)
+
+data class GatewayConfig(
+    val zmqPort: Int = 5555,
+    val httpPort: Int = 8080,
+    val keyStorePath: String = "./gateway-keys",
+    val maxConnections: Int = 100,
+    val heartbeatTimeout: Long = 60000
 )
 
 enum class DeviceType {
