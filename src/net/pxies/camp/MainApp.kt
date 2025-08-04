@@ -13,13 +13,13 @@ fun parseArguments(args: Array<String>): ApplicationConfig {
     var gatewayAddress: String? = null
     var nodeId: String? = null
     var keyStorePath = "./keys"
-    
+
     // Gateway-specific options
     var zmqPort = 5555
     var httpPort = 8080
     var gatewayKeyStorePath = "./gateway-keys"
     var maxConnections = 100
-    
+
     var i = 0
     while (i < args.size) {
         when (args[i]) {
@@ -75,15 +75,15 @@ fun parseArguments(args: Array<String>): ApplicationConfig {
         }
         i++
     }
-    
+
     val hubConfig = if (mode == ApplicationMode.HUB) {
         HubConfig(gatewayAddress, nodeId, keyStorePath)
     } else null
-    
+
     val gatewayConfig = if (mode == ApplicationMode.GATEWAY) {
         GatewayConfig(zmqPort, httpPort, gatewayKeyStorePath, maxConnections)
     } else null
-    
+
     return ApplicationConfig(mode, port, debug, hubConfig, gatewayConfig)
 }
 
@@ -148,7 +148,7 @@ ${Colors.YELLOW}Gateway Mode:${Colors.RESET}
 
 fun main(args: Array<String>) {
     val config = parseArguments(args)
-    
+
     when (config.mode) {
         ApplicationMode.CLI -> startCliMode(config)
         ApplicationMode.DAEMON -> startDaemonMode(config)
@@ -156,4 +156,3 @@ fun main(args: Array<String>) {
         ApplicationMode.GATEWAY -> startGatewayMode(config)
     }
 }
-

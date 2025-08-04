@@ -277,102 +277,47 @@ sealed class BraviaRequest(open val host: String, open val authKey: String) {
 }
 
 class BraviaClient(engine: HttpClientEngine = CIO.create(), private val debug: Boolean = false) {
-    private val client = HttpClient(engine)
-    
-    private fun debugLog(message: String) {
+    private val client = HttpClient(engine) {
         if (debug) {
-            println("${Colors.YELLOW}[DEBUG]${Colors.RESET} $message")
-        }
-    }
-    
-    private fun debugLogRequest(url: String, method: String, headers: Map<String, String> = emptyMap(), body: String? = null) {
-        if (debug) {
-            println("${Colors.CYAN}${Colors.BOLD}[DEBUG REQUEST]${Colors.RESET}")
-            println("${Colors.BLUE}URL:${Colors.RESET} $method $url")
-            if (headers.isNotEmpty()) {
-                println("${Colors.BLUE}Headers:${Colors.RESET}")
-                headers.forEach { (key, value) ->
-                    println("  $key: $value")
-                }
+            install(Logging) {
+                logger = Logger.SIMPLE  // Native-compatible logger
+                level = LogLevel.ALL    // Full request/response logging
             }
-            if (body != null) {
-                println("${Colors.BLUE}Body:${Colors.RESET}")
-                println(body)
-            }
-            println()
-        }
-    }
-    
-    private fun debugLogResponse(status: String, body: String, durationMs: Long) {
-        if (debug) {
-            println("${Colors.GREEN}${Colors.BOLD}[DEBUG RESPONSE]${Colors.RESET} (${durationMs}ms)")
-            println("${Colors.BLUE}Status:${Colors.RESET} $status")
-            println("${Colors.BLUE}Body:${Colors.RESET}")
-            println(body)
-            println()
         }
     }
 
     suspend fun sendControlRequest(control: BraviaRequest.Control): BraviaResponse {
         return try {
-            val startTime = Clock.System.now().toEpochMilliseconds()
             val command = BraviaCommand(30, control.api.method, control.api.params, "1.0")
             val requestBody = Json.encodeToString(command)
             val url = "http://${control.host}/sony${control.api.endpoint}"
-            
-            debugLogRequest(
-                url = url,
-                method = "POST",
-                headers = mapOf(
-                    "X-Auth-PSK" to control.authKey,
-                    "Content-Type" to "application/json"
-                ),
-                body = requestBody
-            )
-            
+
             val response: HttpResponse = client.post(url) {
                 header("X-Auth-PSK", control.authKey)
                 contentType(ContentType.Application.Json)
                 setBody(requestBody)
             }
             val responseBody = response.bodyAsText()
-            val duration = Clock.System.now().toEpochMilliseconds() - startTime
-            
-            debugLogResponse(response.status.toString(), responseBody, duration)
-            
+
             BraviaResponse.Success(response.status, responseBody)
         } catch (e: Exception) {
-            debugLog("Control request failed: ${e.message}")
             BraviaResponse.Error(e.message ?: "Unknown error")
         }
     }
 
     suspend fun sendRemoteRequest(command: BraviaRequest.Remote): BraviaResponse {
         return try {
-            val startTime = Clock.System.now().toEpochMilliseconds()
             val url = "http://${command.host}/sony/ircc"
             val soapBody = """<?xml version="1.0" encoding="utf-8"?>
-                    |<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" 
+                    |<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"
                     |    s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
-                    |    <s:Body>   
+                    |    <s:Body>
                     |        <u:X_SendIRCC xmlns:u="urn:schemas-sony-com:service:IRCC:1">
                     |            <IRCCCode>${command.code.data}</IRCCCode>
                     |        </u:X_SendIRCC>
                     |    </s:Body>
                     |</s:Envelope>""".trimMargin()
-            
-            debugLog("Sending remote command: ${command.code.name} (${command.code.data})")
-            debugLogRequest(
-                url = url,
-                method = "POST",
-                headers = mapOf(
-                    "X-Auth-PSK" to command.authKey,
-                    "Content-Type" to "text/xml; charset=utf-8",
-                    "SOAPACTION" to "\"urn:schemas-sony-com:service:IRCC:1#X_SendIRCC\""
-                ),
-                body = soapBody
-            )
-            
+
             val response: HttpResponse = client.post(url) {
                 contentType(ContentType.Text.Xml.withCharset(Charsets.UTF_8))
                 header("X-Auth-PSK", command.authKey)
@@ -380,13 +325,9 @@ class BraviaClient(engine: HttpClientEngine = CIO.create(), private val debug: B
                 setBody(soapBody)
             }
             val responseBody = response.bodyAsText()
-            val duration = Clock.System.now().toEpochMilliseconds() - startTime
-            
-            debugLogResponse(response.status.toString(), responseBody, duration)
-            
+
             BraviaResponse.Success(response.status, responseBody)
         } catch (e: Exception) {
-            debugLog("Remote request failed: ${e.message}")
             BraviaResponse.Error(e.message ?: "Unknown error")
         }
     }
@@ -398,43 +339,43 @@ class BraviaClient(engine: HttpClientEngine = CIO.create(), private val debug: B
 
 class BraviaRemote(private val host: String, private val authKey: String, private val debug: Boolean = false) {
     private val client = BraviaClient(debug = debug)
-    
+
     suspend fun triggerPower(): BraviaResponse {
         return client.sendRemoteRequest(BraviaRequest.Remote(host, authKey, BraviaRemoteCode.TvPower))
     }
-    
+
     suspend fun volumeUp(): BraviaResponse {
         return client.sendRemoteRequest(BraviaRequest.Remote(host, authKey, BraviaRemoteCode.VolumeUp))
     }
-    
+
     suspend fun volumeDown(): BraviaResponse {
         return client.sendRemoteRequest(BraviaRequest.Remote(host, authKey, BraviaRemoteCode.VolumeDown))
     }
-    
+
     suspend fun mute(): BraviaResponse {
         return client.sendRemoteRequest(BraviaRequest.Remote(host, authKey, BraviaRemoteCode.Mute))
     }
-    
+
     suspend fun up(): BraviaResponse {
         return client.sendRemoteRequest(BraviaRequest.Remote(host, authKey, BraviaRemoteCode.Up))
     }
-    
+
     suspend fun down(): BraviaResponse {
         return client.sendRemoteRequest(BraviaRequest.Remote(host, authKey, BraviaRemoteCode.Down))
     }
-    
+
     suspend fun left(): BraviaResponse {
         return client.sendRemoteRequest(BraviaRequest.Remote(host, authKey, BraviaRemoteCode.Left))
     }
-    
+
     suspend fun right(): BraviaResponse {
         return client.sendRemoteRequest(BraviaRequest.Remote(host, authKey, BraviaRemoteCode.Right))
     }
-    
+
     suspend fun confirm(): BraviaResponse {
         return client.sendRemoteRequest(BraviaRequest.Remote(host, authKey, BraviaRemoteCode.Confirm))
     }
-    
+
     fun close() {
         client.close()
     }
@@ -443,7 +384,7 @@ class BraviaRemote(private val host: String, private val authKey: String, privat
 class BraviaDeviceController(private val debug: Boolean = false) : DeviceController {
     private var remote: BraviaRemote? = null
     private var currentHost: String? = null
-    
+
     override suspend fun connect(host: String, authKey: String): ControlResult {
         return try {
             remote?.close()
@@ -455,17 +396,17 @@ class BraviaDeviceController(private val debug: Boolean = false) : DeviceControl
             ControlResult.Error("Failed to connect: ${e.message}")
         }
     }
-    
+
     override suspend fun disconnect(): ControlResult {
         remote?.close()
         remote = null
         currentHost = null
         return ControlResult.Success("Disconnected from device")
     }
-    
+
     override suspend fun executeCommand(command: DeviceCommand): ControlResult {
         val currentRemote = remote ?: return ControlResult.Error("Not connected to any device")
-        
+
         return try {
             val response = when (command.command.lowercase()) {
                 "power" -> currentRemote.triggerPower()
@@ -479,7 +420,7 @@ class BraviaDeviceController(private val debug: Boolean = false) : DeviceControl
                 "confirm", "enter" -> currentRemote.confirm()
                 else -> return ControlResult.Error("Unknown command: ${command.command}")
             }
-            
+
             when (response) {
                 is BraviaResponse.Success -> ControlResult.Success("Command '${command.command}' executed successfully")
                 is BraviaResponse.Error -> ControlResult.Error("Command failed: ${response.message}")
@@ -488,14 +429,134 @@ class BraviaDeviceController(private val debug: Boolean = false) : DeviceControl
             ControlResult.Error("Failed to execute command: ${e.message}")
         }
     }
-    
+
     override suspend fun isConnected(): Boolean {
         return remote != null
     }
-    
+
     override fun close() {
         remote?.close()
         remote = null
         currentHost = null
+    }
+}
+
+/**
+ * Enhanced BraviaDevice implementing Device interface with rate throttling
+ * Designed for fire-and-forget command processing in contained environments
+ */
+class BraviaDevice(
+    override val id: String,
+    override val name: String,
+    override val host: String,
+    private val authKey: String,
+    override val tags: List<String> = emptyList(),
+    private val debug: Boolean = false
+) : Device {
+    override val type = DeviceType.TV
+    
+    private val client = BraviaClient(debug = debug)
+    private var isConnectedFlag = false
+    private var lastCommandTime = 0L
+    
+    // Rate limiting: 200ms minimum between commands to prevent TV overwhelm
+    private val commandThrottleMs = 200L
+    
+    override suspend fun process(message: DeviceMessage) {
+        try {
+            // Rate limiting with delay
+            val now = System.currentTimeMillis()
+            val timeSinceLastCommand = now - lastCommandTime
+            if (timeSinceLastCommand < commandThrottleMs) {
+                kotlinx.coroutines.delay(commandThrottleMs - timeSinceLastCommand)
+            }
+            
+            val command = TvCommand.fromString(message.command)
+            if (command != null) {
+                executeCommand(command)
+                lastCommandTime = System.currentTimeMillis()
+                
+                if (debug) {
+                    println("${Colors.GREEN}[DEVICE:$id]${Colors.RESET} Executed: ${message.command}")
+                }
+            } else {
+                if (debug) {
+                    println("${Colors.RED}[DEVICE:$id]${Colors.RESET} Unknown command: ${message.command}")
+                }
+            }
+        } catch (e: Exception) {
+            if (debug) {
+                println("${Colors.RED}[DEVICE:$id]${Colors.RESET} Command failed: ${e.message}")
+            }
+        }
+    }
+    
+    private suspend fun executeCommand(command: TvCommand) {
+        val remoteCode = when (command) {
+            TvCommand.POWER -> BraviaRemoteCode.TvPower
+            TvCommand.UP -> BraviaRemoteCode.Up
+            TvCommand.DOWN -> BraviaRemoteCode.Down
+            TvCommand.LEFT -> BraviaRemoteCode.Left
+            TvCommand.RIGHT -> BraviaRemoteCode.Right
+            TvCommand.CONFIRM -> BraviaRemoteCode.Confirm
+            TvCommand.BACK -> BraviaRemoteCode.Return
+            TvCommand.HOME -> BraviaRemoteCode.Home
+            TvCommand.EXIT -> BraviaRemoteCode.Exit
+            TvCommand.VOLUME_UP -> BraviaRemoteCode.VolumeUp
+            TvCommand.VOLUME_DOWN -> BraviaRemoteCode.VolumeDown
+            TvCommand.MUTE -> BraviaRemoteCode.Mute
+            TvCommand.NUM_0 -> BraviaRemoteCode.Num0
+            TvCommand.NUM_1 -> BraviaRemoteCode.Num1
+            TvCommand.NUM_2 -> BraviaRemoteCode.Num2
+            TvCommand.NUM_3 -> BraviaRemoteCode.Num3
+            TvCommand.NUM_4 -> BraviaRemoteCode.Num4
+            TvCommand.NUM_5 -> BraviaRemoteCode.Num5
+            TvCommand.NUM_6 -> BraviaRemoteCode.Num6
+            TvCommand.NUM_7 -> BraviaRemoteCode.Num7
+            TvCommand.NUM_8 -> BraviaRemoteCode.Num8
+            TvCommand.NUM_9 -> BraviaRemoteCode.Num9
+            TvCommand.RED -> BraviaRemoteCode.Red
+            TvCommand.GREEN -> BraviaRemoteCode.Green
+            TvCommand.YELLOW -> BraviaRemoteCode.Yellow
+            TvCommand.BLUE -> BraviaRemoteCode.Blue
+            TvCommand.NETFLIX -> BraviaRemoteCode.Netflix
+            TvCommand.YOUTUBE -> BraviaRemoteCode.YouTube
+            TvCommand.CHANNEL_UP -> BraviaRemoteCode.ChannelUp
+            TvCommand.CHANNEL_DOWN -> BraviaRemoteCode.ChannelDown
+        }
+        
+        // Fire-and-forget command execution (no response waiting)
+        client.sendRemoteRequest(BraviaRequest.Remote(host, authKey, remoteCode))
+    }
+    
+    override suspend fun connect(): Boolean {
+        return try {
+            isConnectedFlag = true
+            if (debug) {
+                println("${Colors.GREEN}[DEVICE:$id]${Colors.RESET} Connected to $host")
+            }
+            true
+        } catch (e: Exception) {
+            isConnectedFlag = false
+            if (debug) {
+                println("${Colors.RED}[DEVICE:$id]${Colors.RESET} Connection failed: ${e.message}")
+            }
+            false
+        }
+    }
+    
+    override suspend fun disconnect() {
+        isConnectedFlag = false
+        client.close()
+        if (debug) {
+            println("${Colors.YELLOW}[DEVICE:$id]${Colors.RESET} Disconnected")
+        }
+    }
+    
+    override fun isConnected(): Boolean = isConnectedFlag
+    
+    override fun close() {
+        client.close()
+        isConnectedFlag = false
     }
 }

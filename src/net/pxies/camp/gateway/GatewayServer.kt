@@ -46,18 +46,18 @@ class GatewayServer(
     private var curveAuth: CurveAuth? = null
     private var keyManager: KeyManager? = null
     private var isRunning = false
-    
+
     private val connectedNodes = mutableMapOf<String, ConnectedNode>()
     private val nodesByIdentity = mutableMapOf<String, String>() // identity -> nodeId
     private val json = Json { ignoreUnknownKeys = true }
-    
+
     private var serverJob: Job? = null
     private var heartbeatJob: Job? = null
 
     init {
         curveAuth = CurveAuth(debug)
         keyManager = KeyManager(config.keyStorePath, debug)
-        
+
         // Ensure we have a server keypair
         if (!keyManager!!.hasNodeKeyPair()) {
             debugLog("Generating server keypair...")
@@ -80,7 +80,7 @@ class GatewayServer(
         try {
             // Create ZMQ ROUTER socket
             socket = ZMQSocket(ZMQSocketType.ROUTER, debug)
-            
+
             // Get server keypair
             val serverKeyPair = keyManager!!.getNodeKeyPair()
                 ?: throw RuntimeException("Failed to load server keypair")
@@ -135,10 +135,10 @@ class GatewayServer(
                     val timeout = config.heartbeatTimeout
 
                     // Remove stale connections
-                    val staleNodes = connectedNodes.values.filter { 
-                        currentTime - it.lastSeen > timeout 
+                    val staleNodes = connectedNodes.values.filter {
+                        currentTime - it.lastSeen > timeout
                     }
-                    
+
                     staleNodes.forEach { node ->
                         debugLog("Removing stale node: ${node.nodeId}")
                         connectedNodes.remove(node.nodeId)
@@ -246,7 +246,7 @@ class GatewayServer(
             connectedNodes[nodeId]?.let { node ->
                 connectedNodes[nodeId] = node.copy(lastSeen = currentTime)
             }
-            
+
             // Send heartbeat response
             val response = GatewayMessage(
                 type = MessageType.HEARTBEAT,
@@ -260,7 +260,7 @@ class GatewayServer(
     private suspend fun handleDeviceResponse(identity: ByteArray, message: GatewayMessage) {
         val identityStr = identity.decodeToString()
         val nodeId = nodesByIdentity[identityStr]
-        
+
         debugLog("Device response from node: $nodeId")
         // TODO: Forward response to waiting HTTP request
     }
@@ -294,12 +294,12 @@ class GatewayServer(
 
         if (nodeId != null) {
             debugLog("Node registration from: $nodeId")
-            
+
             // Update last seen time
             connectedNodes[nodeId]?.let { node ->
                 connectedNodes[nodeId] = node.copy(lastSeen = currentTime)
             }
-            
+
             // TODO: Process registration payload if needed
         }
     }
@@ -395,7 +395,7 @@ class GatewayServer(
     private suspend fun sendMessage(identity: ByteArray, message: GatewayMessage): Boolean {
         return try {
             val messageBytes = serializeMessage(message)
-            
+
             // Send [identity][message] for ROUTER socket
             // First send the identity frame with SNDMORE flag
             if (socket!!.send(identity, ZMQ_SNDMORE)) {
@@ -414,23 +414,23 @@ class GatewayServer(
     private fun serializeMessage(message: GatewayMessage): ByteArray {
         val jsonString = json.encodeToString(GatewayMessage.serializer(), message)
         val jsonBytes = jsonString.encodeToByteArray()
-        
+
         // Create binary message: [4 bytes: length][1 byte: type][N bytes: JSON payload]
         val result = ByteArray(5 + jsonBytes.size)
-        
+
         // Length (big-endian)
         val length = jsonBytes.size
         result[0] = ((length shr 24) and 0xFF).toByte()
         result[1] = ((length shr 16) and 0xFF).toByte()
         result[2] = ((length shr 8) and 0xFF).toByte()
         result[3] = (length and 0xFF).toByte()
-        
+
         // Message type
         result[4] = message.type.value
-        
+
         // JSON payload
         jsonBytes.copyInto(result, 5)
-        
+
         return result
     }
 
@@ -473,7 +473,7 @@ class GatewayServer(
 
     fun stop() {
         if (!isRunning) return
-        
+
         isRunning = false
         debugLog("Stopping gateway server...")
 
@@ -491,7 +491,7 @@ class GatewayServer(
             it.cleanup()
         }
         socket = null
-        
+
         connectedNodes.clear()
         nodesByIdentity.clear()
     }

@@ -30,7 +30,7 @@ data class ErrorResponse(
 class DaemonServer(private val config: ApplicationConfig) {
     private val deviceManager = DeviceManager(config.debug)
     private val startTime = Clock.System.now().toEpochMilliseconds()
-    
+
     private fun Application.configureRouting() {
         routing {
             // Health check endpoint
@@ -38,19 +38,19 @@ class DaemonServer(private val config: ApplicationConfig) {
                 val uptime = Clock.System.now().toEpochMilliseconds() - startTime
                 call.respond(HttpStatusCode.OK, HealthResponse("healthy", uptime = uptime))
             }
-            
+
             // Device control endpoint
             post("/device/control") {
                 try {
                     val request = call.receive<DeviceRequest>()
-                    
+
                     if (config.debug) {
                         println("${Colors.CYAN}[DAEMON]${Colors.RESET} Received control request: ${request.command.command} for ${request.targetHost}")
                     }
-                    
+
                     // Create a temporary controller for this request
                     val controller = deviceManager.createController("bravia")
-                    
+
                     try {
                         // Connect to the device
                         val connectResult = controller.connect(request.targetHost, request.authKey)
@@ -61,7 +61,7 @@ class DaemonServer(private val config: ApplicationConfig) {
                             )
                             return@post
                         }
-                        
+
                         // Execute the command
                         val commandResult = controller.executeCommand(request.command)
                         when (commandResult) {
@@ -81,7 +81,7 @@ class DaemonServer(private val config: ApplicationConfig) {
                     } finally {
                         controller.close()
                     }
-                    
+
                 } catch (e: Exception) {
                     if (config.debug) {
                         println("${Colors.RED}[DAEMON ERROR]${Colors.RESET} ${e.message}")
@@ -92,7 +92,7 @@ class DaemonServer(private val config: ApplicationConfig) {
                     )
                 }
             }
-            
+
             // List supported commands
             get("/device/commands") {
                 val commands = mapOf(
@@ -110,17 +110,17 @@ class DaemonServer(private val config: ApplicationConfig) {
                 )
                 call.respond(HttpStatusCode.OK, commands)
             }
-            
+
             // API documentation
             get("/") {
                 val apiDocs = """
                     Device Controller Daemon API
-                    
+
                     Available endpoints:
                     GET  /health                 - Health check
                     GET  /device/commands        - List available commands
                     POST /device/control         - Execute device command
-                    
+
                     Example request to /device/control:
                     {
                         "targetHost": "192.168.1.100",
@@ -131,30 +131,30 @@ class DaemonServer(private val config: ApplicationConfig) {
                         }
                     }
                 """.trimIndent()
-                
+
                 call.respondText(apiDocs, ContentType.Text.Plain)
             }
         }
     }
-    
+
     private fun Application.configureSerialization() {
         install(ContentNegotiation) {
             json()
         }
     }
-    
+
     fun start() {
         println("${Colors.CYAN}Starting Device Controller Daemon on port ${config.port}${Colors.RESET}")
         if (config.debug) {
             println("${Colors.YELLOW}Debug mode enabled${Colors.RESET}")
         }
-        
+
         embeddedServer(CIO, port = config.port) {
             configureSerialization()
             configureRouting()
         }.start(wait = true)
     }
-    
+
     fun stop() {
         deviceManager.closeAll()
     }
@@ -162,7 +162,7 @@ class DaemonServer(private val config: ApplicationConfig) {
 
 fun startDaemonMode(config: ApplicationConfig) {
     val server = DaemonServer(config)
-    
+
     try {
         server.start()
     } catch (e: Exception) {

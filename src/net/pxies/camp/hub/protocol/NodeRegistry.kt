@@ -62,7 +62,7 @@ class NodeRegistry(
 
                 // Create device controller
                 val controller = deviceManager.createController(deviceType)
-                
+
                 // Attempt to connect to device
                 val connectResult = controller.connect(host, authKey)
                 val connected = when (connectResult) {
@@ -167,9 +167,9 @@ class NodeRegistry(
 
             try {
                 debugLog("Executing command '${command.command}' on device: $deviceId")
-                
+
                 val result = controller.executeCommand(command)
-                
+
                 // Update last seen timestamp
                 devices[deviceId] = deviceInfo.copy(lastSeen = getCurrentTimeMillis())
 
@@ -321,7 +321,7 @@ class NodeRegistry(
     suspend fun cleanup() {
         mutex.withLock {
             debugLog("Cleaning up node registry")
-            
+
             // Disconnect and cleanup all controllers
             controllers.values.forEach { controller ->
                 try {
@@ -331,7 +331,7 @@ class NodeRegistry(
                     debugLog("Error during controller cleanup: ${e.message}")
                 }
             }
-            
+
             controllers.clear()
             devices.clear()
             debugLog("Node registry cleanup completed")

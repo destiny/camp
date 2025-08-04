@@ -63,7 +63,7 @@ class ZMQSocket(
 
     fun setSocketOption(option: Int, value: String): Boolean {
         val sock = socket ?: return false
-        
+
         return value.encodeToByteArray().usePinned { pinned ->
             val result = zmq_setsockopt(sock, option, pinned.addressOf(0), value.length.convert<size_t>())
             if (result != 0) {
@@ -79,7 +79,7 @@ class ZMQSocket(
 
     fun setSocketOption(option: Int, value: ByteArray): Boolean {
         val sock = socket ?: return false
-        
+
         return value.usePinned { pinned ->
             val result = zmq_setsockopt(sock, option, pinned.addressOf(0), value.size.convert<size_t>())
             if (result != 0) {
@@ -95,7 +95,7 @@ class ZMQSocket(
 
     fun setSocketOption(option: Int, value: Int): Boolean {
         val sock = socket ?: return false
-        
+
         return memScoped {
             val intValue = alloc<IntVar>()
             intValue.value = value
@@ -113,14 +113,14 @@ class ZMQSocket(
 
     fun connect(address: String): Boolean {
         val sock = socket ?: return false
-        
+
         val result = zmq_connect(sock, address)
         if (result != 0) {
             val errno = zmq_errno()
             debugLog("Failed to connect to $address: errno=$errno")
             return false
         }
-        
+
         isConnected = true
         debugLog("Connected to $address")
         return true
@@ -128,14 +128,14 @@ class ZMQSocket(
 
     fun bind(address: String): Boolean {
         val sock = socket ?: return false
-        
+
         val result = zmq_bind(sock, address)
         if (result != 0) {
             val errno = zmq_errno()
             debugLog("Failed to bind to $address: errno=$errno")
             return false
         }
-        
+
         isConnected = true
         debugLog("Bound to $address")
         return true
@@ -143,14 +143,14 @@ class ZMQSocket(
 
     fun disconnect(address: String): Boolean {
         val sock = socket ?: return false
-        
+
         val result = zmq_disconnect(sock, address)
         if (result != 0) {
             val errno = zmq_errno()
             debugLog("Failed to disconnect from $address: errno=$errno")
             return false
         }
-        
+
         isConnected = false
         debugLog("Disconnected from $address")
         return true
@@ -158,7 +158,7 @@ class ZMQSocket(
 
     fun send(data: ByteArray, flags: Int = 0): Boolean {
         val sock = socket ?: return false
-        
+
         return data.usePinned { pinned ->
             val result = zmq_send(sock, pinned.addressOf(0), data.size.convert<size_t>(), flags)
             if (result < 0) {
@@ -178,11 +178,11 @@ class ZMQSocket(
 
     fun receive(flags: Int = 0): ZMQResult {
         val sock = socket ?: return ZMQResult.Error("Socket not initialized", -1)
-        
+
         return memScoped {
             // Allocate message structure
             val msg = alloc<zmq_msg_t>()
-            
+
             // Initialize message
             val initResult = zmq_msg_init(msg.ptr)
             if (initResult != 0) {
@@ -201,7 +201,7 @@ class ZMQSocket(
                 // Get message data
                 val size = zmq_msg_size(msg.ptr).toInt()
                 val dataPtr = zmq_msg_data(msg.ptr)
-                
+
                 if (dataPtr == null || size == 0) {
                     return ZMQResult.Success(ByteArray(0))
                 }
@@ -214,7 +214,7 @@ class ZMQSocket(
 
                 debugLog("Received $size bytes")
                 return ZMQResult.Success(data)
-                
+
             } finally {
                 // Clean up message
                 zmq_msg_close(msg.ptr)
@@ -231,20 +231,20 @@ class ZMQSocket(
 
     fun poll(timeout: Long): Boolean {
         val sock = socket ?: return false
-        
+
         return memScoped {
             val pollItem = alloc<zmq_pollitem_t>()
             pollItem.socket = sock
             pollItem.events = ZMQ_POLLIN.convert()
             pollItem.revents = 0.convert()
-            
+
             val result = zmq_poll(pollItem.ptr, 1, timeout.toInt())
             if (result < 0) {
                 val errno = zmq_errno()
                 debugLog("Poll failed: errno=$errno")
                 return false
             }
-            
+
             result > 0 && (pollItem.revents.toInt() and ZMQ_POLLIN) != 0
         }
     }
@@ -256,12 +256,12 @@ class ZMQSocket(
             zmq_close(sock)
             socket = null
         }
-        
+
         context?.let { ctx ->
             zmq_ctx_term(ctx)
             context = null
         }
-        
+
         isConnected = false
         debugLog("Socket cleaned up")
     }

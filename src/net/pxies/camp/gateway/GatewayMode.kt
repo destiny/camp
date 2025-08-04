@@ -17,7 +17,7 @@ class GatewayMode(private val config: ApplicationConfig) {
 
         try {
             printGatewayWelcome()
-            
+
             if (config.debug) {
                 println("${Colors.CYAN}Starting Gateway Mode in debug mode${Colors.RESET}")
                 println("  ZMQ Port: ${gatewayConfig.zmqPort}")
@@ -28,26 +28,26 @@ class GatewayMode(private val config: ApplicationConfig) {
 
             // Initialize gateway server
             gatewayServer = GatewayServer(gatewayConfig, config.debug)
-            
+
             // Initialize HTTP API
             httpApi = GatewayHttpApi(gatewayServer, gatewayConfig, config.debug)
-            
+
             // Start both servers
             println("${Colors.CYAN}Starting ZeroMQ server on port ${gatewayConfig.zmqPort}...${Colors.RESET}")
             gatewayServer.start()
-            
+
             println("${Colors.CYAN}Starting HTTP API on port ${gatewayConfig.httpPort}...${Colors.RESET}")
-            
+
             runBlocking {
                 httpApi.start()
                 isRunning = true
-                
+
                 println("${Colors.GREEN}✓ Gateway ready - accepting hub connections${Colors.RESET}")
                 println("${Colors.BLUE}ZeroMQ:${Colors.RESET} tcp://*:${gatewayConfig.zmqPort}")
                 println("${Colors.BLUE}HTTP API:${Colors.RESET} http://localhost:${gatewayConfig.httpPort}/api/v1")
                 println()
                 println("Press Ctrl+C to stop the gateway")
-                
+
                 // Keep running until interrupted
                 try {
                     while (isRunning) {
@@ -57,7 +57,7 @@ class GatewayMode(private val config: ApplicationConfig) {
                     println("${Colors.YELLOW}Gateway shutting down...${Colors.RESET}")
                 }
             }
-            
+
         } catch (e: Exception) {
             println("${Colors.RED}Failed to start gateway mode: ${e.message}${Colors.RESET}")
             if (config.debug) {
@@ -82,7 +82,7 @@ ${Colors.YELLOW}Gateway Functions:${Colors.RESET}
 
 ${Colors.YELLOW}API Endpoints:${Colors.RESET}
   ${Colors.BOLD}GET  /api/v1/gateway/nodes${Colors.RESET}                    - List connected nodes
-  ${Colors.BOLD}GET  /api/v1/gateway/nodes/{node}/devices${Colors.RESET}      - List node devices  
+  ${Colors.BOLD}GET  /api/v1/gateway/nodes/{node}/devices${Colors.RESET}      - List node devices
   ${Colors.BOLD}POST /api/v1/gateway/{node}/{device}/{command}${Colors.RESET} - Execute command
   ${Colors.BOLD}GET  /api/v1/health${Colors.RESET}                          - Gateway health
 
@@ -94,7 +94,7 @@ ${Colors.YELLOW}Hub Connection:${Colors.RESET}
 
     fun stop() {
         if (!isRunning) return
-        
+
         isRunning = false
         cleanup()
     }
@@ -133,7 +133,7 @@ ${Colors.YELLOW}Hub Connection:${Colors.RESET}
 // Entry point function for MainApp.kt
 fun startGatewayMode(config: ApplicationConfig) {
     val gatewayMode = GatewayMode(config)
-    
+
     try {
         gatewayMode.start()
     } catch (e: Exception) {

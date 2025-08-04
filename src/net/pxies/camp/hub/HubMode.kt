@@ -13,12 +13,12 @@ import net.pxies.camp.hub.commands.*
 class HubMode(private val config: ApplicationConfig) {
     private val hubConfig = config.hubConfig ?: HubConfig()
     private val nodeId = hubConfig.nodeId ?: generateNodeId()
-    
+
     private lateinit var keyManager: KeyManager
     private lateinit var gatewayProtocol: GatewayProtocol
     private lateinit var nodeRegistry: NodeRegistry
     private lateinit var deviceManager: DeviceManager
-    
+
     private var isRunning = false
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -31,18 +31,18 @@ class HubMode(private val config: ApplicationConfig) {
         try {
             initializeComponents()
             setupMessageHandlers()
-            
+
             if (config.debug) {
                 println("${Colors.CYAN}Starting Hub Mode in debug mode${Colors.RESET}")
             }
-            
+
             // Auto-connect if gateway address is provided
             hubConfig.gatewayAddress?.let { address ->
                 runBlocking {
                     println("${Colors.CYAN}Auto-connecting to gateway: $address${Colors.RESET}")
                     if (gatewayProtocol.connect(address)) {
                         println("${Colors.GREEN}✓ Connected to gateway successfully${Colors.RESET}")
-                        
+
                         // Register node with gateway
                         gatewayProtocol.registerNode(
                             capabilities = listOf("device-control", "bravia-tv"),
@@ -51,7 +51,7 @@ class HubMode(private val config: ApplicationConfig) {
                                 "location" to (hubConfig.nodeId ?: "unknown")
                             )
                         )
-                        
+
                         // Register any existing devices
                         registerExistingDevices()
                     } else {
@@ -62,7 +62,7 @@ class HubMode(private val config: ApplicationConfig) {
 
             // Start interactive mode
             startInteractiveMode()
-            
+
         } catch (e: Exception) {
             println("${Colors.RED}Failed to start hub mode: ${e.message}${Colors.RESET}")
             cleanup()
@@ -72,18 +72,18 @@ class HubMode(private val config: ApplicationConfig) {
     private fun initializeComponents() {
         // Initialize key manager
         keyManager = KeyManager(hubConfig.keyStorePath, config.debug)
-        
+
         // Initialize device manager
         deviceManager = DeviceManager(config.debug)
-        
+
         // Initialize gateway protocol
         gatewayProtocol = GatewayProtocol(nodeId, keyManager, config.debug)
-        
+
         // Initialize node registry
         nodeRegistry = NodeRegistry(nodeId, deviceManager, config.debug, gatewayProtocol)
-        
+
         isRunning = true
-        
+
         if (config.debug) {
             println("${Colors.YELLOW}[HUB]${Colors.RESET} Initialized components")
             println("  Node ID: $nodeId")
@@ -97,22 +97,22 @@ class HubMode(private val config: ApplicationConfig) {
         gatewayProtocol.onMessage(MessageType.DEVICE_CMD) { message ->
             handleDeviceCommand(message)
         }
-        
+
         // Handle heartbeat requests
         gatewayProtocol.onMessage(MessageType.HEARTBEAT) { message ->
             handleHeartbeat(message)
         }
-        
+
         // Handle status requests
         gatewayProtocol.onMessage(MessageType.STATUS) { message ->
             handleStatusRequest(message)
         }
-        
+
         // Handle errors
         gatewayProtocol.onMessage(MessageType.ERROR) { message ->
             handleError(message)
         }
-        
+
         if (config.debug) {
             println("${Colors.YELLOW}[HUB]${Colors.RESET} Message handlers configured")
         }
@@ -122,14 +122,14 @@ class HubMode(private val config: ApplicationConfig) {
         try {
             val payloadJson = message.payload["command"] ?: return
             val deviceCommand = json.decodeFromString<DeviceCommandPayload>(payloadJson)
-            
+
             if (config.debug) {
                 println("${Colors.YELLOW}[HUB]${Colors.RESET} Executing device command: ${deviceCommand.command} on ${deviceCommand.deviceId}")
             }
 
             val command = DeviceCommand(deviceCommand.command, deviceCommand.params)
             val result = nodeRegistry.executeDeviceCommand(deviceCommand.deviceId, command)
-            
+
             when (result) {
                 is DeviceOperationResult.Success -> {
                     gatewayProtocol.sendDeviceResponse(
@@ -147,7 +147,7 @@ class HubMode(private val config: ApplicationConfig) {
                     )
                 }
             }
-            
+
         } catch (e: Exception) {
             if (config.debug) {
                 println("${Colors.RED}[HUB]${Colors.RESET} Error handling device command: ${e.message}")
@@ -159,7 +159,7 @@ class HubMode(private val config: ApplicationConfig) {
         if (config.debug) {
             println("${Colors.YELLOW}[HUB]${Colors.RESET} Received heartbeat from gateway")
         }
-        
+
         // Send current node status in response
         val status = nodeRegistry.getNodeStatus()
         gatewayProtocol.sendStatus(status)
@@ -169,7 +169,7 @@ class HubMode(private val config: ApplicationConfig) {
         if (config.debug) {
             println("${Colors.YELLOW}[HUB]${Colors.RESET} Received status request from gateway")
         }
-        
+
         val status = nodeRegistry.getNodeStatus()
         gatewayProtocol.sendStatus(status)
     }
@@ -182,17 +182,17 @@ class HubMode(private val config: ApplicationConfig) {
     private fun startInteractiveMode() {
         clearScreen()
         printHubWelcome()
-        
+
         println("${Colors.BLUE}Hub Information:${Colors.RESET}")
         println("  Node ID: $nodeId")
         println("  Key Store: ${hubConfig.keyStorePath}")
-        
+
         if (keyManager.hasNodeKeyPair()) {
             println("  ${Colors.GREEN}✓ Keypair available${Colors.RESET}")
         } else {
             println("  ${Colors.YELLOW}⚠ No keypair found - run 'keygen' to create one${Colors.RESET}")
         }
-        
+
         val trustedGateways = keyManager.listTrustedGateways()
         println("  Trusted gateways: ${trustedGateways.size}")
         println()
@@ -228,26 +228,26 @@ class HubMode(private val config: ApplicationConfig) {
 
     private fun cleanup() {
         if (!isRunning) return
-        
+
         isRunning = false
-        
+
         if (config.debug) {
             println("${Colors.YELLOW}[HUB]${Colors.RESET} Cleaning up hub mode")
         }
-        
+
         runBlocking {
             // Disconnect from gateway
             if (gatewayProtocol.isConnected()) {
                 gatewayProtocol.disconnect()
             }
-            
+
             // Cleanup node registry (disconnects all devices)
             nodeRegistry.cleanup()
-            
+
             // Cleanup key manager
             keyManager.cleanup()
         }
-        
+
         if (config.debug) {
             println("${Colors.YELLOW}[HUB]${Colors.RESET} Cleanup completed")
         }
@@ -263,7 +263,7 @@ class HubMode(private val config: ApplicationConfig) {
                     host = device.host,
                     name = device.name
                 )
-                
+
                 if (config.debug) {
                     println("${Colors.YELLOW}[HUB]${Colors.RESET} Registered device with gateway: ${device.id}")
                 }
@@ -295,7 +295,7 @@ class HubMode(private val config: ApplicationConfig) {
 // Updated startHubMode function for MainApp.kt
 fun startHubMode(config: ApplicationConfig) {
     val hubMode = HubMode(config)
-    
+
     try {
         hubMode.start()
     } catch (e: Exception) {

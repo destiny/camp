@@ -38,27 +38,27 @@ interface DeviceController {
 
 class DeviceManager(private val debug: Boolean = false) {
     private val controllers = mutableMapOf<String, DeviceController>()
-    
+
     fun createController(deviceType: String = "bravia"): DeviceController {
         return when (deviceType.lowercase()) {
             "bravia" -> BraviaDeviceController(debug)
             else -> throw IllegalArgumentException("Unsupported device type: $deviceType")
         }
     }
-    
+
     fun addController(id: String, controller: DeviceController) {
         controllers[id] = controller
     }
-    
+
     fun getController(id: String): DeviceController? {
         return controllers[id]
     }
-    
+
     fun removeController(id: String) {
         controllers[id]?.close()
         controllers.remove(id)
     }
-    
+
     fun closeAll() {
         controllers.values.forEach { it.close() }
         controllers.clear()

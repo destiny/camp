@@ -83,7 +83,7 @@ class KeyManager(
             val json = Json { prettyPrint = true }
             val content = json.encodeToString(KeyStore.serializer(), currentKeyStore)
             writeFile(keyStoreFile, content)
-            
+
             // Set restrictive permissions (600 = rw for owner only)
             chmod(keyStoreFile, 0x600u)
             debugLog("Saved key store")
@@ -100,20 +100,20 @@ class KeyManager(
             created = getCurrentTimeMillis(),
             nodeId = nodeId
         )
-        
+
         currentKeyStore = currentKeyStore.copy(nodeKeyPair = storedKeyPair)
         saveKeyStore()
-        
+
         debugLog("Generated new node keypair for node: ${nodeId ?: "unnamed"}")
         return keyPair
     }
 
     fun getNodeKeyPair(): CurveKeyPair? {
         val stored = currentKeyStore.nodeKeyPair ?: return null
-        
+
         val publicKey = curveAuth.decodeZ85(stored.publicKeyZ85) ?: return null
         val secretKey = curveAuth.decodeZ85(stored.secretKeyZ85) ?: return null
-        
+
         return CurveKeyPair(publicKey, secretKey)
     }
 
@@ -151,7 +151,7 @@ class KeyManager(
             trustedGateways = currentKeyStore.trustedGateways + trustedGateway
         )
         saveKeyStore()
-        
+
         debugLog("Added trusted gateway: ${name ?: address}")
         return true
     }
@@ -173,13 +173,13 @@ class KeyManager(
         currentKeyStore = currentKeyStore.copy(
             trustedGateways = currentKeyStore.trustedGateways.filter { it.publicKeyZ85 != publicKeyZ85 }
         )
-        
+
         val removed = currentKeyStore.trustedGateways.size < initialCount
         if (removed) {
             saveKeyStore()
             debugLog("Removed trusted gateway: $publicKeyZ85")
         }
-        
+
         return removed
     }
 
@@ -188,7 +188,7 @@ class KeyManager(
         if (keyPair != null) {
             curveAuth.secureEraseKeyPair(keyPair)
         }
-        
+
         currentKeyStore = currentKeyStore.copy(nodeKeyPair = null)
         saveKeyStore()
         debugLog("Deleted node keypair")
@@ -214,10 +214,10 @@ class KeyManager(
                 debugLog("Backup file not found: $backupPath")
                 return false
             }
-            
+
             val content = readFile(backupPath)
             val restoredKeyStore = Json.decodeFromString<KeyStore>(content)
-            
+
             currentKeyStore = restoredKeyStore
             saveKeyStore()
             debugLog("Restored key store from: $backupPath")
@@ -234,13 +234,13 @@ class KeyManager(
 
     private fun readFile(path: String): String {
         val file = fopen(path, "r") ?: throw RuntimeException("Failed to open file: $path")
-        
+
         return try {
             buildString {
                 memScoped {
                     val buffer = allocArray<ByteVar>(1024)
                     var bytesRead: size_t
-                    
+
                     do {
                         bytesRead = fread(buffer, 1u, 1024u, file).convert()
                         if (bytesRead > 0u) {
@@ -256,7 +256,7 @@ class KeyManager(
 
     private fun writeFile(path: String, content: String) {
         val file = fopen(path, "w") ?: throw RuntimeException("Failed to create file: $path")
-        
+
         try {
             content.encodeToByteArray().usePinned { pinned ->
                 val written = fwrite(pinned.addressOf(0), 1u, content.length.convert(), file)

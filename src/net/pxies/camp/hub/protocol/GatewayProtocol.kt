@@ -88,7 +88,7 @@ class GatewayProtocol(
     private var shouldAutoReconnect = false
     private var reconnectAttempts = 0
     private val maxReconnectAttempts = 10
-    
+
     private val messageHandlers = mutableMapOf<MessageType, suspend (GatewayMessage) -> Unit>()
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -142,7 +142,7 @@ class GatewayProtocol(
 
             // Create and configure socket
             socket = ZMQSocket(ZMQSocketType.DEALER, debug)
-            
+
             // Configure CurveZMQ client authentication
             if (!curveAuth!!.configureCurveClient(socket!!, gatewayPublicKey, nodeKeyPair)) {
                 connectionState = ConnectionState.Error("Failed to configure CurveZMQ")
@@ -206,7 +206,7 @@ class GatewayProtocol(
 
     private suspend fun sendAuthMessage(): Boolean {
         val nodePublicKey = keyManager.getNodePublicKeyZ85() ?: return false
-        
+
         val authMessage = GatewayMessage(
             type = MessageType.AUTH,
             nodeId = nodeId,
@@ -253,7 +253,7 @@ class GatewayProtocol(
 
     suspend fun disconnect() {
         shouldAutoReconnect = false
-        
+
         if (connectionState == ConnectionState.Connected) {
             // Send disconnect message
             val disconnectMessage = GatewayMessage(
@@ -368,23 +368,23 @@ class GatewayProtocol(
     private fun serializeMessage(message: GatewayMessage): ByteArray {
         val jsonString = json.encodeToString(GatewayMessage.serializer(), message)
         val jsonBytes = jsonString.encodeToByteArray()
-        
+
         // Create binary message: [4 bytes: length][1 byte: type][N bytes: JSON payload]
         val result = ByteArray(5 + jsonBytes.size)
-        
+
         // Length (big-endian)
         val length = jsonBytes.size
         result[0] = ((length shr 24) and 0xFF).toByte()
         result[1] = ((length shr 16) and 0xFF).toByte()
         result[2] = ((length shr 8) and 0xFF).toByte()
         result[3] = (length and 0xFF).toByte()
-        
+
         // Message type
         result[4] = message.type.value
-        
+
         // JSON payload
         jsonBytes.copyInto(result, 5)
-        
+
         return result
     }
 
@@ -473,7 +473,7 @@ class GatewayProtocol(
         reconnectJob = CoroutineScope(Dispatchers.Default).launch {
             while (shouldAutoReconnect) {
                 delay(5000) // Check every 5 seconds
-                
+
                 if (connectionState != ConnectionState.Connected && shouldAutoReconnect) {
                     if (reconnectAttempts < maxReconnectAttempts) {
                         attemptReconnect()
@@ -489,12 +489,12 @@ class GatewayProtocol(
 
     private suspend fun attemptReconnect() {
         val address = currentGatewayAddress ?: return
-        
+
         reconnectAttempts++
         debugLog("Attempting reconnection ($reconnectAttempts/$maxReconnectAttempts) to $address")
-        
+
         connectionState = ConnectionState.Connecting
-        
+
         // Clean up current connection
         socket?.let {
             try {
@@ -505,7 +505,7 @@ class GatewayProtocol(
             }
         }
         socket = null
-        
+
         // Attempt to reconnect using the same logic as initial connect
         try {
             val trustedGateway = keyManager.getTrustedGateway(address)
@@ -528,7 +528,7 @@ class GatewayProtocol(
 
             // Create and configure new socket
             socket = ZMQSocket(ZMQSocketType.DEALER, debug)
-            
+
             if (!curveAuth!!.configureCurveClient(socket!!, gatewayPublicKey, nodeKeyPair)) {
                 connectionState = ConnectionState.Error("Failed to configure CurveZMQ")
                 return
@@ -575,11 +575,11 @@ class GatewayProtocol(
     private fun handleConnectionError(error: String) {
         debugLog("Connection error detected: $error")
         connectionState = ConnectionState.Error(error)
-        
+
         // Stop current tasks
         heartbeatJob?.cancel()
         receiveJob?.cancel()
-        
+
         // Trigger reconnection if enabled
         if (shouldAutoReconnect) {
             debugLog("Will attempt reconnection in 5 seconds")
@@ -588,7 +588,7 @@ class GatewayProtocol(
 
     private suspend fun handleMessage(message: GatewayMessage) {
         debugLog("Received ${message.type.name} message from gateway")
-        
+
         val handler = messageHandlers[message.type]
         if (handler != null) {
             try {
@@ -607,11 +607,11 @@ class GatewayProtocol(
 
     private fun cleanup() {
         shouldAutoReconnect = false
-        
+
         heartbeatJob?.cancel()
         receiveJob?.cancel()
         reconnectJob?.cancel()
-        
+
         socket?.let {
             currentGatewayAddress?.let { addr ->
                 try {

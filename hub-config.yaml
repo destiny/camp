@@ -1,0 +1,61 @@
+# Hub Configuration for Contained Environment
+# All keys are stored directly in config for simplified deployment
+
+hub:
+  node_id: "hub-001"
+  keys:
+    # Hub's own Curve25519 keypair (generate with: camp hub keygen)
+    # These are example keys - generate your own for production use
+    public_key: "Yne@$w-vo<fVvi]a<NY6T1ed:M$fCG*[IaLV{hID"
+    private_key: "D:)Q[IlAW!ahhC2ac:9*A}h:p?([4X%wRAoAP<}2"
+
+gateway:
+  # Gateway connection settings
+  address: "tcp://192.168.1.10:5555"
+  # Gateway's public key only (never store gateway's private key)
+  public_key: "rq:rM>}U?@Lns47E1%kR.o@n%FcmmsL/@{H8]yf7"
+
+devices:
+  # Living Room TV
+  - id: "living-room-tv"
+    name: "Living Room Sony Bravia"
+    type: "bravia"
+    host: "192.168.1.100"
+    auth_key: "your-bravia-psk-key"
+    enabled: true
+    tags: ["main-floor", "entertainment", "primary"]
+    
+  # Bedroom TV  
+  - id: "bedroom-tv"
+    name: "Bedroom Sony Bravia"
+    type: "bravia"
+    host: "192.168.1.101"
+    auth_key: "bedroom-bravia-psk"
+    enabled: true
+    tags: ["upstairs", "bedroom", "secondary"]
+    
+  # Kitchen TV (disabled by default)
+  - id: "kitchen-tv"
+    name: "Kitchen Display"
+    type: "bravia"
+    host: "192.168.1.102"
+    auth_key: "kitchen-bravia-psk"
+    enabled: false
+    tags: ["kitchen", "small-screen"]
+    
+  # Example of another device that could be added
+  # - id: "office-tv"
+  #   name: "Office Sony Bravia"
+  #   type: "bravia"
+  #   host: "192.168.1.103"
+  #   auth_key: "office-bravia-psk"
+  #   enabled: true
+  #   tags: ["office", "work"]
+
+# Configuration Notes:
+# 1. Generate hub keypair with: camp hub keygen
+# 2. Get gateway public key from gateway administrator
+# 3. Bravia PSK keys can be found in TV settings > Network > IP Control
+# 4. All devices must be on the same network as the hub
+# 5. Use 'enabled: false' to temporarily disable devices
+# 6. Tags are used for device grouping and filtering

@@ -94,12 +94,12 @@ class GatewayHttpApi(
         routing {
             // API v1 routes
             route("/api/v1") {
-                
+
                 // Health check
                 get("/health") {
                     val uptime = Clock.System.now().toEpochMilliseconds() - startTime
                     val connectedNodes = gatewayServer.getConnectedNodes().size
-                    
+
                     call.respond(HttpStatusCode.OK, GatewayHealthResponse(
                         status = "healthy",
                         uptime = uptime,
@@ -111,7 +111,7 @@ class GatewayHttpApi(
 
                 // Gateway routes
                 route("/gateway") {
-                    
+
                     // List connected nodes
                     get("/nodes") {
                         val nodes = gatewayServer.getConnectedNodes().map { connectedNode ->
@@ -122,7 +122,7 @@ class GatewayHttpApi(
                                 deviceCount = connectedNode.devices.size
                             )
                         }
-                        
+
                         call.respond(HttpStatusCode.OK, NodeListResponse(nodes))
                     }
 
@@ -130,7 +130,7 @@ class GatewayHttpApi(
                     get("/nodes/{nodeId}/devices") {
                         val nodeId = call.parameters["nodeId"]
                         if (nodeId == null) {
-                            call.respond(HttpStatusCode.BadRequest, 
+                            call.respond(HttpStatusCode.BadRequest,
                                 ErrorResponse("bad_request", "Missing node ID"))
                             return@get
                         }
@@ -159,7 +159,7 @@ class GatewayHttpApi(
                     // Execute command on device
                     post("/{nodeId}/{deviceId}/{command}") {
                         val nodeId = call.parameters["nodeId"]
-                        val deviceId = call.parameters["deviceId"] 
+                        val deviceId = call.parameters["deviceId"]
                         val command = call.parameters["command"]
 
                         if (nodeId == null || deviceId == null || command == null) {
@@ -200,7 +200,7 @@ class GatewayHttpApi(
 
                             // Send command to node
                             val success = gatewayServer.sendCommandToNode(nodeId, deviceId, deviceCommand)
-                            
+
                             if (success) {
                                 // For now, return success immediately
                                 // TODO: Implement proper request-response correlation
@@ -230,15 +230,15 @@ class GatewayHttpApi(
             get("/") {
                 val apiDocs = """
                     Device Controller Gateway API v1
-                    
+
                     Base URL: /api/v1
-                    
+
                     Available endpoints:
                     GET  /api/v1/health                              - Gateway health status
                     GET  /api/v1/gateway/nodes                       - List connected hub nodes
                     GET  /api/v1/gateway/nodes/{nodeId}/devices      - List devices on node
                     POST /api/v1/gateway/{nodeId}/{deviceId}/{command} - Execute device command
-                    
+
                     Command execution example:
                     POST /api/v1/gateway/living-room/tv01/power
                     Content-Type: application/json
@@ -247,18 +247,18 @@ class GatewayHttpApi(
                             "level": "50"
                         }
                     }
-                    
+
                     Response:
                     {
                         "success": true,
                         "message": "Command sent successfully",
                         "nodeId": "living-room",
-                        "deviceId": "tv01", 
+                        "deviceId": "tv01",
                         "command": "power",
                         "timestamp": 1640995200000
                     }
                 """.trimIndent()
-                
+
                 call.respondText(apiDocs, ContentType.Text.Plain)
             }
         }

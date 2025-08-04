@@ -6,7 +6,6 @@ import io.ktor.http.*
 import io.ktor.utils.io.*
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
-import kotlin.math.log
 import kotlin.test.*
 import net.pxies.camp.device.*
 
@@ -19,17 +18,14 @@ class BraviaClientTest {
     @Test
     fun `sendControlRequest should send correct request and handle success response`() = runTest {
         val expectedResponseBody = """{"result":[{"name":"SourceList","value":""}],"id":601}"""
-        
         val mockEngine = MockEngine { request ->
             // Verify the request details
             assertEquals("http://192.168.50.254/sony/system", request.url.toString())
             assertEquals(HttpMethod.Post, request.method)
             assertEquals("sba123", request.headers["X-Auth-PSK"])
             // Content-Type is set by Ktor automatically, skip verification
-            
             // Skip request body verification in this test - MockEngine doesn't expose body easily
             // The method structure will be tested in a separate focused test
-            
             // Return successful response
             respond(
                 content = ByteReadChannel(expectedResponseBody),
@@ -37,15 +33,15 @@ class BraviaClientTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/json")
             )
         }
-        
+
         val client = BraviaClient(mockEngine)
         val result = client.sendControlRequest(testControlRequest)
-        
+
         // Verify successful response
         assertTrue(result is BraviaResponse.Success)
         assertEquals(HttpStatusCode.OK, result.status)
         assertEquals(expectedResponseBody, result.body)
-        
+
         client.close()
     }
 
@@ -58,15 +54,15 @@ class BraviaClientTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/json")
             )
         }
-        
+
         val client = BraviaClient(mockEngine)
         val result = client.sendControlRequest(testControlRequest)
-        
+
         // Verify error response is handled as success (since HTTP request succeeded)
         assertTrue(result is BraviaResponse.Success)
         assertEquals(HttpStatusCode.BadRequest, result.status)
         assertTrue(result.body.contains("error"))
-        
+
         client.close()
     }
 
@@ -75,21 +71,21 @@ class BraviaClientTest {
         val mockEngine = MockEngine { request ->
             throw Exception("Network timeout")
         }
-        
+
         val client = BraviaClient(mockEngine)
         val result = client.sendControlRequest(testControlRequest)
-        
+
         // Verify exception is handled correctly
         assertTrue(result is BraviaResponse.Error)
         assertEquals("Network timeout", result.message)
-        
+
         client.close()
     }
 
     @Test
     fun `sendControlRequest should include required authentication header`() = runTest {
         var capturedHeaders: Headers? = null
-        
+
         val mockEngine = MockEngine { request ->
             capturedHeaders = request.headers
             respond(
@@ -98,14 +94,14 @@ class BraviaClientTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/json")
             )
         }
-        
+
         val client = BraviaClient(mockEngine)
         client.sendControlRequest(testControlRequest)
-        
+
         // Verify authentication header is present
         assertNotNull(capturedHeaders)
         assertEquals("sba123", capturedHeaders!!["X-Auth-PSK"])
-        
+
         client.close()
     }
 
@@ -120,13 +116,13 @@ class BraviaClientTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/json")
             )
         }
-        
+
         val client = BraviaClient(mockEngine)
         val result = client.sendControlRequest(testControlRequest)
-        
+
         // Verify the call succeeded (which means JSON was properly formatted)
         assertTrue(result is BraviaResponse.Success)
-        
+
         client.close()
     }
 
@@ -139,14 +135,14 @@ class BraviaClientTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/json")
             )
         }
-        
+
         val client = BraviaClient(mockEngine)
         val result = client.sendControlRequest(testControlRequest)
-        
+
         // Verify successful completion
         assertTrue(result is BraviaResponse.Success)
         assertEquals(HttpStatusCode.OK, result.status)
-        
+
         client.close()
     }
 

@@ -182,7 +182,7 @@ private suspend fun handleConnectCommand(gatewayProtocol: GatewayProtocol, addre
 
     println("${Colors.CYAN}Connecting to gateway: $address${Colors.RESET}")
     val success = gatewayProtocol.connect(address)
-    
+
     if (success) {
         println("${Colors.GREEN}✓ Connected to gateway successfully${Colors.RESET}")
     } else {
@@ -207,7 +207,7 @@ private suspend fun handleDisconnectCommand(gatewayProtocol: GatewayProtocol) {
 
 private suspend fun handleStatusCommand(gatewayProtocol: GatewayProtocol, nodeRegistry: NodeRegistry) {
     println("${Colors.BLUE}Hub Status:${Colors.RESET}")
-    
+
     // Gateway connection status
     val connectionState = gatewayProtocol.getConnectionState()
     val statusColor = when (connectionState) {
@@ -221,7 +221,7 @@ private suspend fun handleStatusCommand(gatewayProtocol: GatewayProtocol, nodeRe
     val nodeStatus = nodeRegistry.getNodeStatus()
     println("  Node ID: ${nodeStatus["nodeId"]}")
     println("  Devices: ${nodeStatus["connectedDevices"]}/${nodeStatus["totalDevices"]} connected")
-    
+
     val deviceTypes = nodeStatus["deviceTypes"]
     if (!deviceTypes.isNullOrEmpty()) {
         println("  Types: $deviceTypes")
@@ -273,15 +273,15 @@ private suspend fun handleDeviceCommand(args: List<String>, nodeRegistry: NodeRe
 }
 
 private suspend fun handleDeviceAdd(
-    nodeRegistry: NodeRegistry, 
-    deviceId: String, 
-    deviceType: String, 
-    host: String, 
-    authKey: String, 
+    nodeRegistry: NodeRegistry,
+    deviceId: String,
+    deviceType: String,
+    host: String,
+    authKey: String,
     name: String?
 ) {
     println("${Colors.CYAN}Adding device: $deviceId${Colors.RESET}")
-    
+
     val result = nodeRegistry.addDevice(deviceId, deviceType, host, authKey, name)
     when (result) {
         is DeviceOperationResult.Success -> {
@@ -301,7 +301,7 @@ private suspend fun handleDeviceAdd(
 
 private suspend fun handleDeviceRemove(nodeRegistry: NodeRegistry, deviceId: String) {
     println("${Colors.CYAN}Removing device: $deviceId${Colors.RESET}")
-    
+
     val result = nodeRegistry.removeDevice(deviceId)
     when (result) {
         is DeviceOperationResult.Success -> {
@@ -325,7 +325,7 @@ private suspend fun handleDeviceList(nodeRegistry: NodeRegistry) {
         val statusColor = if (device.connected) Colors.GREEN else Colors.RED
         val statusText = if (device.connected) "connected" else "disconnected"
         val name = device.name ?: device.id
-        
+
         println("  ${Colors.BOLD}$name${Colors.RESET} ($statusColor$statusText${Colors.RESET})")
         println("    ID: ${device.id}")
         println("    Type: ${device.type}")
@@ -347,14 +347,14 @@ private suspend fun handleDeviceStatus(nodeRegistry: NodeRegistry, deviceId: Str
         is DeviceOperationResult.Success -> {
             val statusColor = if (device.connected) Colors.GREEN else Colors.RED
             val statusText = if (device.connected) "connected" else "disconnected"
-            
+
             println("${Colors.BLUE}Device Status: ${device.name ?: device.id}${Colors.RESET}")
             println("  Status: $statusColor$statusText${Colors.RESET}")
             println("  ID: ${device.id}")
             println("  Type: ${device.type}")
             println("  Host: ${device.host}")
             println("  Last seen: ${formatTimestamp(device.lastSeen)}")
-            
+
             val statusChange = result.data["statusChange"]
             if (statusChange != "no change") {
                 println("  ${Colors.YELLOW}Status changed: $statusChange${Colors.RESET}")
@@ -368,7 +368,7 @@ private suspend fun handleDeviceStatus(nodeRegistry: NodeRegistry, deviceId: Str
 
 private suspend fun handleDeviceReconnect(nodeRegistry: NodeRegistry, deviceId: String, authKey: String) {
     println("${Colors.CYAN}Reconnecting device: $deviceId${Colors.RESET}")
-    
+
     val result = nodeRegistry.reconnectDevice(deviceId, authKey)
     when (result) {
         is DeviceOperationResult.Success -> {
@@ -382,7 +382,7 @@ private suspend fun handleDeviceReconnect(nodeRegistry: NodeRegistry, deviceId: 
 
 private fun formatTimestamp(timestamp: Long): String {
     if (timestamp == 0L) return "never"
-    
+
     val now = kotlinx.cinterop.memScoped {
         val timespec = kotlinx.cinterop.alloc<platform.posix.timespec>()
         platform.posix.clock_gettime(platform.posix.CLOCK_REALTIME, timespec.ptr)

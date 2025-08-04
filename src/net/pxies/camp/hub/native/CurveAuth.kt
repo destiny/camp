@@ -39,17 +39,17 @@ class CurveAuth(private val debug: Boolean = false) {
     companion object {
         const val CURVE_KEYSIZE = 32
         const val CURVE_KEYSIZE_Z85 = 40
-        
+
         private var sodiumInitialized = false
 
         fun initializeSodium(): Boolean {
             if (sodiumInitialized) return true
-            
+
             val result = sodium_init()
             if (result < 0) {
                 return false
             }
-            
+
             sodiumInitialized = true
             return true
         }
@@ -78,7 +78,7 @@ class CurveAuth(private val debug: Boolean = false) {
                         pubPinned.addressOf(0).reinterpret<UByteVar>(),
                         secPinned.addressOf(0).reinterpret<UByteVar>()
                     )
-                    
+
                     if (result != 0) {
                         throw RuntimeException("Failed to generate Curve25519 keypair")
                     }
@@ -154,11 +154,11 @@ class CurveAuth(private val debug: Boolean = false) {
 
         return memScoped {
             val encoded = allocArray<ByteVar>(CURVE_KEYSIZE_Z85 + 1) // +1 for null terminator
-            
+
             data.usePinned { pinned ->
                 zmq_z85_encode(encoded, pinned.addressOf(0).reinterpret<UByteVar>(), CURVE_KEYSIZE.convert())
             }
-            
+
             encoded.toKString()
         }
     }
@@ -171,7 +171,7 @@ class CurveAuth(private val debug: Boolean = false) {
 
         return memScoped {
             val decoded = ByteArray(CURVE_KEYSIZE)
-            
+
             decoded.usePinned { pinned ->
                 val result = zmq_z85_decode(pinned.addressOf(0).reinterpret<UByteVar>(), encoded)
                 if (result == null) {
@@ -179,7 +179,7 @@ class CurveAuth(private val debug: Boolean = false) {
                     return null
                 }
             }
-            
+
             decoded
         }
     }
@@ -193,7 +193,7 @@ class CurveAuth(private val debug: Boolean = false) {
         // A valid public key should not be all zeros or all 0xFF
         val allZeros = publicKey.all { it == 0.toByte() }
         val allOnes = publicKey.all { it == 0xFF.toByte() }
-        
+
         return !allZeros && !allOnes
     }
 
