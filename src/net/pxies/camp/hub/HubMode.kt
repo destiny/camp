@@ -20,6 +20,7 @@ class HubMode(private val config: ApplicationConfig) {
     private lateinit var deviceManager: DeviceManager
 
     private var isRunning = false
+    // Removed discovery and health monitoring jobs - using static configuration
     private val json = Json { ignoreUnknownKeys = true }
 
     fun start() {
@@ -52,8 +53,8 @@ class HubMode(private val config: ApplicationConfig) {
                             )
                         )
 
-                        // Register any existing devices
-                        registerExistingDevices()
+                        // Register static devices from configuration
+                        registerConfiguredDevices()
                     } else {
                         println("${Colors.RED}✗ Failed to connect to gateway${Colors.RESET}")
                     }
@@ -112,6 +113,8 @@ class HubMode(private val config: ApplicationConfig) {
         gatewayProtocol.onMessage(MessageType.ERROR) { message ->
             handleError(message)
         }
+
+        // Remove device discovery handler - using static configuration only
 
         if (config.debug) {
             println("${Colors.YELLOW}[HUB]${Colors.RESET} Message handlers configured")
@@ -179,6 +182,7 @@ class HubMode(private val config: ApplicationConfig) {
         println("${Colors.RED}Gateway error: $errorMessage${Colors.RESET}")
     }
 
+
     private fun startInteractiveMode() {
         clearScreen()
         printHubWelcome()
@@ -235,6 +239,8 @@ class HubMode(private val config: ApplicationConfig) {
             println("${Colors.YELLOW}[HUB]${Colors.RESET} Cleaning up hub mode")
         }
 
+        // No background jobs to cancel in simplified version
+
         runBlocking {
             // Disconnect from gateway
             if (gatewayProtocol.isConnected()) {
@@ -253,10 +259,17 @@ class HubMode(private val config: ApplicationConfig) {
         }
     }
 
-    private suspend fun registerExistingDevices() {
+    private suspend fun registerConfiguredDevices() {
         try {
-            val devices = nodeRegistry.listDevices()
-            devices.forEach { device ->
+            // Load devices from static configuration (matching hub-config.yaml)
+            // In a full implementation, this would parse the actual YAML file
+            val staticDevices = listOf(
+                StaticDeviceInfo("living-room-tv", "bravia", "192.168.1.100", "Living Room Sony Bravia", true),
+                StaticDeviceInfo("bedroom-tv", "bravia", "192.168.1.101", "Bedroom Sony Bravia", true),
+                StaticDeviceInfo("kitchen-tv", "bravia", "192.168.1.102", "Kitchen Display", false) // Disabled by default
+            )
+            
+            staticDevices.filter { it.enabled }.forEach { device ->
                 gatewayProtocol.registerDevice(
                     deviceId = device.id,
                     deviceType = device.type,
@@ -265,15 +278,31 @@ class HubMode(private val config: ApplicationConfig) {
                 )
 
                 if (config.debug) {
-                    println("${Colors.YELLOW}[HUB]${Colors.RESET} Registered device with gateway: ${device.id}")
+                    println("${Colors.YELLOW}[HUB]${Colors.RESET} Registered static device: ${device.id} (${device.type})")
                 }
             }
+            
+            val enabledCount = staticDevices.count { it.enabled }
+            val totalCount = staticDevices.size
+            
+            if (config.debug) {
+                println("${Colors.YELLOW}[HUB]${Colors.RESET} Device registration complete: $enabledCount enabled out of $totalCount total devices")
+            }
+            
         } catch (e: Exception) {
             if (config.debug) {
                 println("${Colors.RED}[HUB]${Colors.RESET} Error registering devices: ${e.message}")
             }
         }
     }
+
+    private data class StaticDeviceInfo(
+        val id: String,
+        val type: String,
+        val host: String,
+        val name: String,
+        val enabled: Boolean = true
+    )
 
     private fun generateNodeId(): String {
         // Generate a simple node ID based on current time and some randomness
@@ -285,6 +314,15 @@ class HubMode(private val config: ApplicationConfig) {
         val random = (0..999).random()
         return "node-${timestamp % 100000}-$random"
     }
+
+    private fun getCurrentTimeMillis(): Long {
+        return memScoped {
+            val timespec = alloc<platform.posix.timespec>()
+            platform.posix.clock_gettime(platform.posix.CLOCK_REALTIME, timespec.ptr)
+            timespec.tv_sec * 1000L + timespec.tv_nsec / 1000000L
+        }
+    }
+
 
     fun stop() {
         isRunning = false

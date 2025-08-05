@@ -168,7 +168,32 @@ class GatewayHttpApi(
                             return@post
                         }
 
-                        debugLog("Command request: $nodeId/$deviceId/$command")
+                        // Authenticate user with Bearer token
+                        val bearerToken = call.request.header("Authorization")?.removePrefix("Bearer ")
+                        if (bearerToken == null) {
+                            call.respond(HttpStatusCode.Unauthorized,
+                                ErrorResponse("unauthorized", "Missing Bearer token"))
+                            return@post
+                        }
+
+                        val user = gatewayServer.getUserByBearerToken(bearerToken)
+                        if (user == null) {
+                            call.respond(HttpStatusCode.Unauthorized,
+                                ErrorResponse("unauthorized", "Invalid Bearer token"))
+                            return@post
+                        }
+
+                        debugLog("Command request from user ${user.userId}: $nodeId/$deviceId/$command")
+
+                        // Find which hub has this device, or use provided nodeId
+                        val targetHubId = nodeId
+                        
+                        // Check if user owns the hub
+                        if (!gatewayServer.checkUserHubOwnership(user.userId, targetHubId)) {
+                            call.respond(HttpStatusCode.Forbidden,
+                                ErrorResponse("forbidden", "User does not own hub $targetHubId"))
+                            return@post
+                        }
 
                         // Check if node is connected
                         val node = gatewayServer.getNode(nodeId)
@@ -198,12 +223,11 @@ class GatewayHttpApi(
                             // Create device command
                             val deviceCommand = DeviceCommand(command, commandRequest.params)
 
-                            // Send command to node
+                            // Send command to node (simplified - no correlation)
                             val success = gatewayServer.sendCommandToNode(nodeId, deviceId, deviceCommand)
 
                             if (success) {
-                                // For now, return success immediately
-                                // TODO: Implement proper request-response correlation
+                                // Command was sent successfully
                                 call.respond(HttpStatusCode.OK, CommandResponse(
                                     success = true,
                                     message = "Command sent successfully",
@@ -224,28 +248,152 @@ class GatewayHttpApi(
                         }
                     }
                 }
+
+                // User management routes
+                route("/users") {
+                    
+                    // Get user's owned hubs and devices
+                    get("/me/hubs") {
+                        val bearerToken = call.request.header("Authorization")?.removePrefix("Bearer ")
+                        if (bearerToken == null) {
+                            call.respond(HttpStatusCode.Unauthorized,
+                                ErrorResponse("unauthorized", "Missing Bearer token"))
+                            return@get
+                        }
+
+                        val user = gatewayServer.getUserByBearerToken(bearerToken)
+                        if (user == null) {
+                            call.respond(HttpStatusCode.Unauthorized,
+                                ErrorResponse("unauthorized", "Invalid Bearer token"))
+                            return@get
+                        }
+
+                        val ownedHubs = gatewayServer.getUserOwnedHubs(user.userId)
+                        val hubsList = ownedHubs.mapNotNull { hubId ->
+                            val node = gatewayServer.getNode(hubId)
+                            if (node != null) {
+                                mapOf(
+                                    "hubId" to hubId,
+                                    "connected" to true,
+                                    "deviceCount" to node.devices.size,
+                                    "devices" to node.devices.values.map { device ->
+                                        mapOf(
+                                            "deviceId" to device.deviceId,
+                                            "deviceType" to device.deviceType,
+                                            "host" to device.host,
+                                            "name" to (device.name ?: ""),
+                                            "connected" to device.connected
+                                        )
+                                    }
+                                )
+                            } else {
+                                mapOf(
+                                    "hubId" to hubId,
+                                    "connected" to false,
+                                    "deviceCount" to 0,
+                                    "devices" to emptyList<Map<String, Any>>()
+                                )
+                            }
+                        }
+
+                        call.respond(HttpStatusCode.OK, mapOf(
+                            "userId" to user.userId,
+                            "ownedHubs" to hubsList
+                        ))
+                    }
+
+                    // Assign hub to user (admin only)
+                    post("/{userId}/hubs") {
+                        val targetUserId = call.parameters["userId"]
+                        if (targetUserId == null) {
+                            call.respond(HttpStatusCode.BadRequest,
+                                ErrorResponse("bad_request", "Missing user ID"))
+                            return@post
+                        }
+
+                        // Admin authentication
+                        val bearerToken = call.request.header("Authorization")?.removePrefix("Bearer ")
+                        if (bearerToken == null) {
+                            call.respond(HttpStatusCode.Unauthorized,
+                                ErrorResponse("unauthorized", "Missing Bearer token"))
+                            return@post
+                        }
+
+                        val adminUser = gatewayServer.getUserByBearerToken(bearerToken)
+                        // For now, check if it's the admin user by ID (in real implementation, you'd have proper admin flags)
+                        if (adminUser == null || adminUser.userId != "admin") {
+                            call.respond(HttpStatusCode.Forbidden,
+                                ErrorResponse("forbidden", "Admin privileges required"))
+                            return@post
+                        }
+
+                        try {
+                            val assignRequest = call.receive<Map<String, Any>>()
+                            val hubId = assignRequest["hubId"] as? String
+
+                            if (hubId == null) {
+                                call.respond(HttpStatusCode.BadRequest,
+                                    ErrorResponse("bad_request", "Missing hubId"))
+                                return@post
+                            }
+
+                            val success = gatewayServer.assignHubToUser(targetUserId, hubId)
+                            if (success) {
+                                call.respond(HttpStatusCode.OK, mapOf(
+                                    "success" to true,
+                                    "message" to "Hub $hubId assigned to user $targetUserId"
+                                ))
+                            } else {
+                                call.respond(HttpStatusCode.NotFound,
+                                    ErrorResponse("user_not_found", "User $targetUserId not found"))
+                            }
+
+                        } catch (e: Exception) {
+                            call.respond(HttpStatusCode.BadRequest,
+                                ErrorResponse("bad_request", "Invalid request body"))
+                        }
+                    }
+                }
+
+
             }
 
             // Root endpoint with API documentation
             get("/") {
                 val apiDocs = """
-                    Device Controller Gateway API v1
+                    Device Controller Gateway API v1 (Simplified)
 
                     Base URL: /api/v1
+                    
+                    Authentication: Use Bearer token in Authorization header: 'Authorization: Bearer <token>'
+                    Default Bearer tokens for testing:
+                    - Admin: admin-bearer-token-12345
+                    - User1: user1-bearer-token-67890
 
                     Available endpoints:
                     GET  /api/v1/health                              - Gateway health status
                     GET  /api/v1/gateway/nodes                       - List connected hub nodes
                     GET  /api/v1/gateway/nodes/{nodeId}/devices      - List devices on node
-                    POST /api/v1/gateway/{nodeId}/{deviceId}/{command} - Execute device command
+                    POST /api/v1/gateway/{nodeId}/{deviceId}/{command} - Execute device command (requires auth)
+                    GET  /api/v1/users/me/hubs                       - Get user's owned hubs and devices
+                    POST /api/v1/users/{userId}/hubs                 - Assign hub to user (admin only)
 
                     Command execution example:
                     POST /api/v1/gateway/living-room/tv01/power
+                    Authorization: Bearer user1-bearer-token-67890
                     Content-Type: application/json
                     {
                         "params": {
                             "level": "50"
                         }
+                    }
+
+                    Hub assignment example:
+                    POST /api/v1/users/user1/hubs
+                    Authorization: Bearer admin-bearer-token-12345
+                    Content-Type: application/json
+                    {
+                        "hubId": "living-room"
                     }
 
                     Response:

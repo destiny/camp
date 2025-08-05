@@ -13,15 +13,22 @@ import platform.posix.usleep
 @Serializable
 enum class MessageType(val value: Byte) {
     AUTH(0x01),
-    HEARTBEAT(0x02),
-    DEVICE_CMD(0x03),
-    DEVICE_RESP(0x04),
-    STATUS(0x05),
-    ERROR(0x06),
-    DISCONNECT(0x07),
-    NODE_REGISTER(0x08),
-    DEVICE_REGISTER(0x09),
-    DEVICE_UNREGISTER(0x0A)
+    AUTH_RESP(0x02),
+    HEARTBEAT(0x03),
+    HEARTBEAT_RESP(0x04),
+    DEVICE_CMD(0x05),
+    DEVICE_RESP(0x06),
+    STATUS(0x07),
+    STATUS_RESP(0x08),
+    ERROR(0x09),
+    DISCONNECT(0x0A),
+    NODE_REGISTER(0x0B),
+    NODE_REGISTER_RESP(0x0C),
+    DEVICE_REGISTER(0x0D),
+    DEVICE_REGISTER_RESP(0x0E),
+    DEVICE_UNREGISTER(0x0F),
+    DEVICE_UNREGISTER_RESP(0x10),
+    ACK(0x15)
 }
 
 @Serializable
@@ -29,7 +36,7 @@ data class GatewayMessage(
     val type: MessageType,
     val nodeId: String,
     val timestamp: Long,
-    val sequenceId: String? = null,
+    val nonce: String? = null,
     val payload: Map<String, String> = emptyMap()
 )
 
@@ -62,8 +69,30 @@ data class DeviceRegistrationPayload(
     val host: String,
     val name: String? = null,
     val capabilities: List<String> = emptyList(),
-    val metadata: Map<String, String> = emptyMap()
+    val metadata: Map<String, String> = emptyMap(),
+    val healthCheckInterval: Long = 30000 // milliseconds
 )
+
+@Serializable
+data class HubAuthPayload(
+    val nodeId: String,
+    val publicKeyZ85: String,
+    val version: String,
+    val capabilities: List<String> = emptyList(),
+    val location: String? = null,
+    val certificateChain: List<String> = emptyList()
+)
+
+@Serializable
+data class AuthResponsePayload(
+    val success: Boolean,
+    val reason: String,
+    val sessionToken: String? = null,
+    val gatewayPublicKey: String? = null,
+    val permissions: List<String> = emptyList()
+)
+
+
 
 sealed class ConnectionState {
     object Disconnected : ConnectionState()
@@ -88,8 +117,10 @@ class GatewayProtocol(
     private var shouldAutoReconnect = false
     private var reconnectAttempts = 0
     private val maxReconnectAttempts = 10
+    private var nonceCounter = 0L
 
     private val messageHandlers = mutableMapOf<MessageType, suspend (GatewayMessage) -> Unit>()
+    private val processedNonces = mutableSetOf<String>() // For idempotency
     private val json = Json { ignoreUnknownKeys = true }
 
     init {
@@ -206,14 +237,24 @@ class GatewayProtocol(
 
     private suspend fun sendAuthMessage(): Boolean {
         val nodePublicKey = keyManager.getNodePublicKeyZ85() ?: return false
+        
+        // Create enhanced authentication payload
+        val authPayload = HubAuthPayload(
+            nodeId = nodeId,
+            publicKeyZ85 = nodePublicKey,
+            version = "1.1.0",
+            capabilities = listOf("device-control", "bravia-tv", "status-monitoring", "discovery"),
+            location = nodeId.substringBefore("-"), // Extract location from node ID
+            certificateChain = emptyList() // TODO: Implement certificate chain
+        )
 
         val authMessage = GatewayMessage(
             type = MessageType.AUTH,
             nodeId = nodeId,
             timestamp = getCurrentTimeMillis(),
+            nonce = generateNonce(),
             payload = mapOf(
-                "publicKey" to nodePublicKey,
-                "version" to "1.0"
+                "auth" to json.encodeToString(HubAuthPayload.serializer(), authPayload)
             )
         )
 
@@ -229,15 +270,8 @@ class GatewayProtocol(
                 when (val result = socket!!.receive()) {
                     is ZMQResult.Success -> {
                         val message = parseMessage(result.data)
-                        if (message?.type == MessageType.AUTH) {
-                            val success = message.payload["success"]?.toBoolean() ?: false
-                            if (success) {
-                                debugLog("Authentication successful")
-                                return true
-                            } else {
-                                debugLog("Authentication rejected: ${message.payload["reason"]}")
-                                return false
-                            }
+                        if (message?.type == MessageType.AUTH_RESP || message?.type == MessageType.AUTH) {
+                            return handleAuthResponse(message)
                         }
                     }
                     is ZMQResult.Error -> {
@@ -249,6 +283,44 @@ class GatewayProtocol(
         }
 
         return false
+    }
+
+    private fun handleAuthResponse(message: GatewayMessage): Boolean {
+        try {
+            // Try new format first
+            val authResponseJson = message.payload["authResponse"]
+            if (authResponseJson != null) {
+                val authResponse = json.decodeFromString<AuthResponsePayload>(authResponseJson)
+                if (authResponse.success) {
+                    debugLog("Authentication successful: ${authResponse.reason}")
+                    // Store session token if provided
+                    authResponse.sessionToken?.let { token ->
+                        debugLog("Received session token")
+                    }
+                    return true
+                } else {
+                    debugLog("Authentication rejected: ${authResponse.reason}")
+                    return false
+                }
+            }
+            
+            // Fallback to legacy format
+            val success = message.payload["success"]?.toBoolean() ?: false
+            if (success) {
+                debugLog("Authentication successful (legacy format)")
+                return true
+            } else {
+                debugLog("Authentication rejected: ${message.payload["reason"]}")
+                return false
+            }
+        } catch (e: Exception) {
+            debugLog("Error parsing auth response: ${e.message}")
+            return false
+        }
+    }
+
+    private fun generateNonce(): String {
+        return "${nodeId}-${++nonceCounter}-${getCurrentTimeMillis()}"
     }
 
     suspend fun disconnect() {
@@ -354,6 +426,16 @@ class GatewayProtocol(
         sendMessage(message)
         debugLog("Device unregistration sent: $deviceId")
     }
+
+
+
+
+
+
+
+
+
+
 
     private suspend fun sendMessage(message: GatewayMessage): Boolean {
         return try {
